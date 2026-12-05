@@ -1,0 +1,101 @@
+table orders
+
+	column order_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: order_id
+
+	column customer_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: customer_id
+
+	column order_status
+		dataType: string
+		summarizeBy: none
+		sourceColumn: order_status
+
+	column order_purchase_timestamp
+		dataType: dateTime
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: order_purchase_timestamp
+
+	column order_delivered_carrier_date
+		dataType: dateTime
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: order_delivered_carrier_date
+
+	column order_delivered_customer_date
+		dataType: dateTime
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: order_delivered_customer_date
+
+	column order_estimated_delivery_date
+		dataType: dateTime
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: order_estimated_delivery_date
+
+	column 'Purchase Date' = DATE(YEAR(orders[order_purchase_timestamp]), MONTH(orders[order_purchase_timestamp]), DAY(orders[order_purchase_timestamp]))
+		dataType: dateTime
+		formatString: Long Date
+		summarizeBy: none
+
+	column 'Delivery Days' = IF(ISBLANK(orders[order_delivered_customer_date]), BLANK(), DATEDIFF(orders[order_purchase_timestamp], orders[order_delivered_customer_date], DAY))
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+
+	column 'Delay Days' = IF(ISBLANK(orders[order_delivered_customer_date]), BLANK(), DATEDIFF(orders[order_estimated_delivery_date], orders[order_delivered_customer_date], DAY))
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+
+	column 'Is Late' = IF(ISBLANK(orders[order_delivered_customer_date]), BLANK(), IF(orders[order_delivered_customer_date] > orders[order_estimated_delivery_date], 1, 0))
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+
+	measure 'Total Orders' = DISTINCTCOUNT(orders[order_id])
+		formatString: #,0
+
+	measure 'Late Orders' = CALCULATE(COUNTROWS(orders), orders[Is Late] = 1)
+		formatString: #,0
+
+	measure 'On-Time Delivery %' = DIVIDE(CALCULATE(COUNTROWS(orders), orders[Is Late] = 0), CALCULATE(COUNTROWS(orders), NOT(ISBLANK(orders[Is Late]))))
+		formatString: 0.0%
+
+	measure 'Avg Delivery Days' = AVERAGE(orders[Delivery Days])
+		formatString: 0.0
+
+	measure 'Avg Delay Days (Late Orders)' = CALCULATE(AVERAGE(orders[Delay Days]), orders[Is Late] = 1)
+		formatString: 0.0
+
+	measure 'Cancellation Rate' = DIVIDE(CALCULATE(COUNTROWS(orders), orders[order_status] = "canceled"), COUNTROWS(orders))
+		formatString: 0.0%
+
+	measure 'Total Revenue' = SUM(order_items[price])
+		formatString: #,0
+
+	measure 'Freight Cost' = SUM(order_items[freight_value])
+		formatString: #,0
+
+	measure 'Freight % of Revenue' = DIVIDE([Freight Cost], [Total Revenue])
+		formatString: 0.0%
+
+	measure 'Avg Review Score' = AVERAGE(order_reviews[review_score])
+		formatString: 0.00
+
+	partition orders = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents(DataFolder & "\orders_clean.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				Selected = Table.SelectColumns(Promoted, {"order_id", "customer_id", "order_status", "order_purchase_timestamp", "order_delivered_carrier_date", "order_delivered_customer_date", "order_estimated_delivery_date"}, MissingField.Error),
+				Typed = Table.TransformColumnTypes(Selected, {{"order_id", type text}, {"customer_id", type text}, {"order_status", type text}, {"order_purchase_timestamp", type datetime}, {"order_delivered_carrier_date", type datetime}, {"order_delivered_customer_date", type datetime}, {"order_estimated_delivery_date", type datetime}}, "en-US")
+			in
+				Typed

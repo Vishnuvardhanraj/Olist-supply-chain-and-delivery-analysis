@@ -1,0 +1,22 @@
+table products
+
+	column product_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: product_id
+
+	column product_category_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: product_category_name
+
+	partition products = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents(DataFolder & "\products_cleaned.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				Selected = Table.SelectColumns(Promoted, {"product_id", "product_category_name"}, MissingField.Error),
+				Typed = Table.TransformColumnTypes(Selected, {{"product_id", type text}, {"product_category_name", type text}}, "en-US")
+			in
+				Typed

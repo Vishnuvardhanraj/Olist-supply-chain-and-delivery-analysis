@@ -1,0 +1,27 @@
+table customers
+
+	column customer_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: customer_id
+
+	column customer_city
+		dataType: string
+		summarizeBy: none
+		sourceColumn: customer_city
+
+	column customer_state
+		dataType: string
+		summarizeBy: none
+		sourceColumn: customer_state
+
+	partition customers = m
+		mode: import
+		source =
+			let
+				Source = Csv.Document(File.Contents(DataFolder & "\customers_cleaned.csv"), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+				Selected = Table.SelectColumns(Promoted, {"customer_id", "customer_city", "customer_state"}, MissingField.Error),
+				Typed = Table.TransformColumnTypes(Selected, {{"customer_id", type text}, {"customer_city", type text}, {"customer_state", type text}}, "en-US")
+			in
+				Typed
